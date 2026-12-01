@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import org.json.JSONObject
+import com.jarvis.tablet.domain.privacy.Redact
 
 class MainActivity : Activity() {
     private lateinit var web: WebView

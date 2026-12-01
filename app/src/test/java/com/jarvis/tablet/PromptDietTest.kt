@@ -3,6 +3,7 @@ package com.jarvis.tablet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jarvis.tablet.domain.prompt.PromptDiet
 
 class PromptDietTest {
     private val prompt = listOf(

@@ -63,6 +63,19 @@ object Keys {
     val wakeOn: Boolean get() = sp.getBoolean("wake", false)
     val wakeLocal: Boolean get() = sp.getBoolean("wakelocal", true)
     val autoReport: Boolean get() = sp.getBoolean("autoreport", true)
+    /** "builtin" = the phone's own voice (default, no key, no Voice ID, offline); "cloud" = Fish/Gemini/OpenAI voices */
+    val voiceEngine: String get() = if (::sp.isInitialized) sp.getString("voice_engine", "builtin") ?: "builtin" else "builtin"
+    val voiceFx: Double get() = if (::sp.isInitialized) sp.getFloat("voice_fx", 0.25f).toDouble() else 0.25
+    fun setVoiceEngine(engine: String?, fx: Double?) {
+        if (!::sp.isInitialized) return
+        val e = sp.edit()
+        engine?.let { e.putString("voice_engine", it) }
+        fx?.let { e.putFloat("voice_fx", it.coerceIn(0.0, 1.0).toFloat()) }
+        e.apply()
+    }
+    /** commands that need no AI model (timer, mute, flashlight, time...) run instantly */
+    val fastPath: Boolean get() = if (::sp.isInitialized) sp.getBoolean("fast_path", true) else true
+    fun setFastPath(on: Boolean) { if (::sp.isInitialized) sp.edit().putBoolean("fast_path", on).apply() }
     /** open-source vision-language model on the user's own server (OpenAI-compatible API); empty = use the cloud router */
     val vlmUrl: String get() = if (::sp.isInitialized) sp.getString("vlm_url", "") ?: "" else ""
     val vlmModel: String get() = if (::sp.isInitialized) (sp.getString("vlm_model", "") ?: "").ifBlank { "smolvlm2" } else "smolvlm2"
@@ -73,7 +86,15 @@ object Keys {
     val collectFrames: Boolean get() = if (::sp.isInitialized) sp.getBoolean("collect_frames", false) else false
     fun setCollect(on: Boolean, frames: Boolean) { if (::sp.isInitialized) sp.edit().putBoolean("collect_traj", on).putBoolean("collect_frames", on && frames).apply() }
     /** Arabic replies with full diacritics so the voice pronounces them correctly */
-    val tashkeel: Boolean get() = if (::sp.isInitialized) sp.getBoolean("tashkeel", true) else true
+    val tashkeel: Boolean get() = if (::sp.isInitialized) sp.getBoolean("tashkeel", false) else false
+    val conciseStyle: Boolean get() = if (::sp.isInitialized) sp.getBoolean("concise_style", false) else false
+    fun setStyle(tashkeel: Boolean?, concise: Boolean?) {
+        if (!::sp.isInitialized) return
+        val e = sp.edit()
+        tashkeel?.let { e.putBoolean("tashkeel", it) }
+        concise?.let { e.putBoolean("concise_style", it) }
+        e.apply()
+    }
     /** repo that receives problem reports (and runs the autofix workflow); separate from the memory repo */
     val fixRepo: String get() = (sp.getString("fixrepo", null) ?: "").takeIf { it.contains("/") } ?: "y01854993-star/Jarvis-Android"
     fun routePref(task: String): String? = if (::sp.isInitialized) sp.getString("route_$task", null)?.takeIf { it.isNotBlank() } else null

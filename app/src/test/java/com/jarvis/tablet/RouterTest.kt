@@ -3,6 +3,7 @@ package com.jarvis.tablet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jarvis.tablet.domain.routing.Router
 
 class RouterTest {
     private val all = Router.PROVIDERS.toSet()

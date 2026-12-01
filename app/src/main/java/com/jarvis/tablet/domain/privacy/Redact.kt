@@ -1,4 +1,4 @@
-package com.jarvis.tablet
+package com.jarvis.tablet.domain.privacy
 
 /** Masks keys, e-mails and long numbers before any text leaves the phone (reports, AI diagnosis). Pure logic, unit tested. */
 object Redact {

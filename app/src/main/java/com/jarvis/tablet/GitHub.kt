@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import com.jarvis.tablet.domain.privacy.Redact
 
 /** Minimal GitHub contents API client (saves memory, projects and hand-off briefs to the user's repo). */
 object GitHub {

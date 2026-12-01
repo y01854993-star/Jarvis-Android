@@ -35,6 +35,6 @@ class ArchitectureTest {
     }
 
     @Test fun domainHasRealContent() {
-        assertTrue(sources("domain").size >= 6)
+        assertTrue(sources("domain").size >= 14)
     }
 }

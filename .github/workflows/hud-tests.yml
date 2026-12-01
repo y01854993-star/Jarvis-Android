@@ -1,0 +1,36 @@
+name: HUD tests
+# Opens the HUD in headless Chromium with a mocked Android bridge and clicks through everything (events, states, panels, buttons, themes, language).
+on:
+  push:
+    paths:
+      - "app/src/main/assets/**"
+      - "tools/hud-test/**"
+  pull_request:
+    paths:
+      - "app/src/main/assets/**"
+      - "tools/hud-test/**"
+permissions:
+  contents: read
+jobs:
+  hud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tools/hud-test/package-lock.json
+      - name: Install
+        working-directory: tools/hud-test
+        run: npm ci --no-audit --no-fund
+      - name: Run the HUD checks
+        working-directory: tools/hud-test
+        run: node verify_hud.js
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hud-screenshots
+          path: tools/hud-test/*.png
+          if-no-files-found: ignore

@@ -11,3 +11,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
+  - package-ecosystem: "npm"
+    directory: "/tools/hud-test"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2

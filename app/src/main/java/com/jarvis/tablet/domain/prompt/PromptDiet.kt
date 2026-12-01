@@ -1,4 +1,4 @@
-package com.jarvis.tablet
+package com.jarvis.tablet.domain.prompt
 
 /**
  * Keeps the system prompt small. Every provider has token limits (Groq's free tier answers 413 above ~12k tokens per request) and every
@@ -6,9 +6,9 @@ package com.jarvis.tablet
  */
 object PromptDiet {
     /** developer-only actions: only described to the model when the request is about them */
-    val ADVANCED = listOf("fixes_list", "fixes_apply", "skills_list", "skills_hunt", "skills_decide", "router_status", "route_set", "diagnose", "selftest", "vlm_set", "dataset_collect", "dataset_export")
+    val ADVANCED = listOf("fixes_list", "fixes_apply", "skills_list", "skills_hunt", "skills_decide", "router_status", "route_set", "diagnose", "selftest", "vlm_set", "dataset_collect", "dataset_export", "style_set", "voice_engine", "fastpath_set")
 
-    private val advancedWords = Regex("(fix|إصلاح|اصلاح|مهار|skill|موديل|model|route|router|تشخيص|diagnos|المشاكل|مشكلة|درّب|درب|selftest|اكتشف|discover|مقترح|pull|ادمج)", RegexOption.IGNORE_CASE)
+    private val advancedWords = Regex("(fix|إصلاح|اصلاح|سحابي|مدمج|builtin|cloud voice|fast ?path|تشكيل|اسلوب|أسلوب|style|tashkeel|concise|قصير|مهار|skill|موديل|model|route|router|تشخيص|diagnos|المشاكل|مشكلة|درّب|درب|selftest|اكتشف|discover|مقترح|pull|ادمج)", RegexOption.IGNORE_CASE)
     private val appWords = Regex("(افتح|شغل|شغّل|اقفل|open|launch|start|تطبيق|app|يوتيوب|youtube|واتساب|whatsapp|تليجرام|telegram|كروم|chrome|اعدادات|إعدادات|settings|سبوتيفاي|spotify|انغامي|أنغامي)", RegexOption.IGNORE_CASE)
     private val contactWords = Regex("(اتصل|كلم|كلّم|رن|call|phone|رسالة|رساله|ابعت|ابعث|send|message|sms|واتس|whatsapp|تليجرام|telegram|ايميل|إيميل|email|mail)", RegexOption.IGNORE_CASE)
 

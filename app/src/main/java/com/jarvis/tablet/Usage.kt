@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import com.jarvis.tablet.domain.routing.Router
 
 /** Per-provider usage statistics for the model router (calls, failures, latency, last error). Stored locally, no content. */
 object Usage {

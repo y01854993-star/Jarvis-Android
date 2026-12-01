@@ -23,6 +23,7 @@ flowchart TB
     UC["WatchSequence (use case)"]
     ENT["Frame, SequentialContext, KeyframeSelector, PerceptualHash"]
     PORTS["Ports: FrameSampler, VisionLanguageModel"]
+    PURE["Router, ModelPick, PromptDiet, ReplyStyle, Redact, RepeatGuard, ScreenChangeTracker"]
   end
   subgraph DATA["Data / Adapters (Android + شبكة)"]
     S["BitmapFrameSampler"]
@@ -117,8 +118,8 @@ flowchart LR
 | **D** عكس الاعتماد | الـ use case بيستقبل المنفذين والساعة ودالة الانتظار في الـ constructor، فبيتختبر بساعة وهمية |
 
 ## 8. خطة تفكيك `Engine.kt` (خطوة بخطوة)
-1. **تم:** الرؤية المتتابعة (`domain/vision`, `data/vision`) + اختيار الموديلات (`Router`, `Usage`, `PromptDiet`, `ModelPick`, `Redact`).
-2. `domain/agent`: حلقة الـ Agent (`AgentLoop`) ومنطق كشف التعليق/التكرار كـ use case بمنافذ `ScreenReader` و`ActionPerformer` و`PlannerModel`.
+1. **تم:** الرؤية المتتابعة (`domain/vision`, `data/vision`) + نقل المنطق البحت لـ `domain`: `routing` (Router, ModelPick)، `prompt` (PromptDiet, ReplyStyle)، `privacy` (Redact)، `agent` (RepeatGuard, ScreenChangeTracker). السلوك زي ما هو بالظبط، ومتغطّى باختبارات.
+2. `domain/agent`: باقي حلقة الـ Agent (`AgentLoop`) كـ use case بمنافذ `ScreenReader` و`ActionPerformer` و`PlannerModel` (حارس التكرار والتعليق اتفصل خلاص).
 3. `domain/memory`: `Brain` خلف منافذ `MemoryStore` و`EmbeddingProvider`.
 4. `domain/voice`: الاستماع والصوت خلف `SpeechRecognizer` و`Speaker`.
 5. `Engine` يبقى منسّق رفيع (< 500 سطر) بيوجّه الأوامر لـ use cases.
@@ -127,6 +128,7 @@ flowchart LR
 ## 9. اللي اتنفذ واللي لأ
 | البند | الحالة |
 |---|---|
+| منطق بحت منقول لـ `domain` (راوتر، prompt، خصوصية، حارس الـ Agent) بنفس السلوك | منفذ ومختبر |
 | طبقات `domain`/`data` للرؤية + جذر التركيب | منفذ ومتغطّى باختبارات (277 سطر domain، 214 سطر data) |
 | إنفاذ قاعدة الاعتماد في CI | منفذ |
 | أمر `watch_screen` | منفذ؛ **ما اتجرّبش على موبايل** |

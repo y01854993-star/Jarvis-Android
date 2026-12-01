@@ -1,4 +1,4 @@
-package com.jarvis.tablet
+package com.jarvis.tablet.domain.routing
 
 /** Picks working model ids from what the provider really offers, so a retired model name cannot cause endless 404s. Pure logic, unit tested. */
 object ModelPick {

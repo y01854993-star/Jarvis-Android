@@ -3,6 +3,7 @@ package com.jarvis.tablet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jarvis.tablet.domain.routing.ModelPick
 
 class ModelPickTest {
     private val groq = listOf("llama-3.3-70b-versatile", "llama-3.1-8b-instant", "whisper-large-v3", "meta-llama/llama-guard-4-12b", "meta-llama/llama-4-scout-17b-16e-instruct")

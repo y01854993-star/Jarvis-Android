@@ -1,4 +1,4 @@
-package com.jarvis.tablet
+package com.jarvis.tablet.domain.routing
 
 /**
  * Smart model router (pure logic: no network, no Android classes, unit tested).

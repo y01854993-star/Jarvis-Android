@@ -69,6 +69,18 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.jarvis.tablet.domain.routing.Router
+import com.jarvis.tablet.domain.fastpath.ClockSnapshot
+import com.jarvis.tablet.domain.fastpath.FastPath
+import com.jarvis.tablet.domain.voice.VoicePick
+import com.jarvis.tablet.domain.voice.VoiceInfo
+import com.jarvis.tablet.domain.voice.VoiceFx
+import com.jarvis.tablet.domain.routing.ModelPick
+import com.jarvis.tablet.domain.prompt.PromptDiet
+import com.jarvis.tablet.domain.privacy.Redact
+import com.jarvis.tablet.domain.agent.RepeatGuard
+import com.jarvis.tablet.domain.agent.ScreenChangeTracker
+import com.jarvis.tablet.domain.prompt.ReplyStyle
 
 class HttpException(val code: Int, val body: String = "") : Exception("HTTP $code")
 class NoKeyException : Exception("no key")
@@ -692,6 +704,29 @@ class Engine(private val ctx: Context, private val scope: CoroutineScope) {
                     null
                 }
             }
+            "style_set" -> {
+                val t = if (a.has("tashkeel")) a.optBoolean("tashkeel") else null
+                val c = if (a.has("concise")) a.optBoolean("concise") else null
+                Keys.setStyle(t, c)
+                val said = listOfNotNull(t?.let { if (it) "التشكيل شغال" else "التشكيل مقفول" }, c?.let { if (it) "الردود القصيرة شغالة" else "الردود زي الأول" })
+                agentSummary = if (said.isEmpty()) "مفيش حاجة اتغيّرت" else "تمام، " + said.joinToString(" و")
+                null
+            }
+            "system_status" -> { agentSummary = systemStatus(a.optString("what", "all")); null }
+            "voice_engine" -> {
+                val eng = if (a.has("engine")) a.optString("engine") else null
+                if (eng != null && eng != "builtin" && eng != "cloud") "اختار builtin أو cloud"
+                else {
+                    Keys.setVoiceEngine(eng, if (a.has("fx")) a.optDouble("fx") else null)
+                    agentSummary = when (eng) { "cloud" -> "تمام، الصوت السحابي شغال"; "builtin" -> "تمام، الصوت المدمج شغال من غير مفتاح ولا Voice ID"; else -> "ظبطت قوة مؤثر الصوت" }
+                    null
+                }
+            }
+            "fastpath_set" -> {
+                Keys.setFastPath(a.optBoolean("on", true))
+                agentSummary = if (a.optBoolean("on", true)) "الأوامر السريعة شغالة من غير موديل" else "الأوامر السريعة مقفولة، كله هيروح للموديل"
+                null
+            }
             "router_status" -> { agentSummary = routerSummary(); null }
             "route_set" -> {
                 val taskN = a.optString("task", "all").lowercase()
@@ -931,12 +966,10 @@ class Engine(private val ctx: Context, private val scope: CoroutineScope) {
     } catch (_: Exception) { -1 }
 
     private fun langDirective(): String = if (Config.sttLang().startsWith("en"))
-        "LANGUAGE: The user selected English. Speak and reply ONLY in English. Be direct and natural, in short sentences (one or two). Write any summary in English. " +
-            "For screen or camera analysis give a direct, brief answer focused on the visual context. The assistant's name is Jarvis. Never claim abilities that are not in your capabilities."
-    else "اللغة: المستخدم اختار العربي. رد بالعربي المصري العامي، مباشر وطبيعي، بجمل قصيرة (جملة أو اتنين). " +
-        (if (Keys.tashkeel) "اكتب الكلام العربي بالتشكيل الكامل (فتحة وضمة وكسرة وسكون وشدة وتنوين) عشان النطق يطلع صح، في حقلي reply و speak. " else "") +
-        "تحليل الشاشة والكاميرا يكون مباشر وموجز ويركز على السياق البصري. أي ملخص بالعربي. اسمك جارفيس (Jarvis). " +
-        "ما تدّعيش قدرة مش موجودة في قدراتك (إدارة المنزل الذكي والتحكم في اللابتوب لسه مش متاحين)."
+        "LANGUAGE: The user selected English. Speak and reply ONLY in English, short and natural, and write any summary in English. The assistant's name is Jarvis." +
+            ReplyStyle.notes(true, Keys.tashkeel, Keys.conciseStyle)
+    else "اللغة: المستخدم اختار العربي. رد بالعربي المصري العامي وأي ملخص يكون بالعربي. اسمك جارفيس (Jarvis)." +
+        ReplyStyle.notes(false, Keys.tashkeel, Keys.conciseStyle)
 
     private fun systemPrompt(audioMode: Boolean, userText: String = ""): String = langDirective() + "\n" + PromptDiet.strip(systemPromptBase(audioMode, userText), userText) +
         (if (PromptDiet.needsSelf(userText)) "\n" + PromptDiet.SELF_KNOWLEDGE else "")
@@ -1041,6 +1074,10 @@ $extraRules
 - {"type":"vlm_set","url":"http://192.168.1.5:8000/v1","model":"smolvlm2"}: يوجّه الرؤية لموديل مفتوح المصدر على سيرفر المستخدم (واجهة OpenAI). https أو شبكة خاصة بس. url فاضي يرجّع للسحابة
 - {"type":"dataset_collect","on":true,"frames":false}: يبدأ أو يوقف تسجيل خطوات الـ Agent (بيانات تدريب محلية ومقنّعة). frames:true يحفظ كمان لقطات الشاشة
 - {"type":"dataset_export"}: يرفع بيانات التدريب المسجلة لريبو الذاكرة على GitHub بعد تأكيد صوتي
+- {"type":"style_set","tashkeel":true,"concise":true}: يشغّل أو يقفل أسلوب الردود: tashkeel بالتشكيل الكامل للعربي (للنطق)، concise جمل قصيرة ومباشرة. الاتنين مقفولين افتراضياً والأسلوب الأصلي هو اللي شغال
+- {"type":"system_status","what":"battery|ram|storage|all"}: يقول حالة الجهاز (البطارية، الرام، التخزين)
+- {"type":"voice_engine","engine":"builtin|cloud","fx":0.25}: builtin الصوت المدمج بتاع الموبايل (الافتراضي، من غير مفتاح ولا Voice ID ولا إنترنت)، cloud الأصوات السحابية. fx قوة مؤثر صوت جارفيس من 0 لـ 1
+- {"type":"fastpath_set","on":true}: يشغّل أو يقفل الأوامر السريعة (مؤقت، كتم، فلاش، الساعة...) اللي بتتنفذ فوراً من غير موديل
 - {"type":"router_status"}: يقول إحصائيات الموديلات (عدد الطلبات والأخطاء وأي موديل موقوف مؤقتاً) والاختيار الحالي
 - {"type":"route_set","task":"all|chat|coding|reasoning|translation|summarization|planning|android_control|vision","provider":"auto|gemini|groq|deepseek|openai|kimi"}: يغيّر الموديل المفضل لنوع مهمة أو للكل. auto يرجّع الاختيار التلقائي. التطبيق بيستخدم موديل واحد في كل طلب وبيحوّل للتالي بس لو فشل
 - {"type":"diagnose"}: يفحص الصلاحيات والخدمات والمفاتيح والإنترنت ويقولك إيه الناقص، ويسجل المشاكل في ملف المشاكل. استخدمه لما المستخدم يقول شوف المشاكل أو إيه اللي مش شغال
@@ -1835,16 +1872,14 @@ APP HINTS (general knowledge, screens vary by version; always trust CURRENT SCRE
         val episodeId = "e" + System.currentTimeMillis()
         val lang = langNote(goal)
         var lastFailed = false
-        var prevSig = 0
-        var prevSigValid = false
-        var prevWasUiAction = false
-        val recentActs = ArrayList<String>()
+        val repeatGuard = RepeatGuard()
+        val screenChange = ScreenChangeTracker()
         Bus.log("AGENT: $goal")
         for (i in 1..30) {
             if (voiceMode && !sessionActive) return AgentResult(false, "تمام، وقفت")
             val (screen, nodes) = a.dumpScreen()
             val sig = screen.hashCode()
-            if (prevSigValid && prevWasUiAction && sig == prevSig && steps.isNotEmpty() && !steps.last().contains("screen did not change")) {
+            if (screenChange.unchanged(sig) && steps.isNotEmpty() && !steps.last().contains("screen did not change")) {
                 steps[steps.lastIndex] = steps.last() + " (screen did not change)"
                 lastFailed = true
             }
@@ -1880,15 +1915,16 @@ APP HINTS (general knowledge, screens vary by version; always trust CURRENT SCRE
             }
 
             val actKey = "$act|$idx|${text.take(20)}|${res.optString("direction")}|${res.optString("app")}"
-            recentActs.add(actKey)
-            val repeats = recentActs.takeLast(6).count { it == actKey }
-            if (repeats >= 5) return AgentResult(false, "علقت في نفس الخطوة ومقدرتش أكمل")
-            if (repeats >= 3 && act != "wait") {
-                steps.add("$i. $act ${if (idx >= 0) idx else ""} -> skipped (STUCK: same step repeated, choose a different action)")
-                lastFailed = true
-                prevSigValid = false
-                delay(400)
-                continue
+            when (repeatGuard.check(actKey, act == "wait")) {
+                RepeatGuard.Verdict.ABORT -> return AgentResult(false, "علقت في نفس الخطوة ومقدرتش أكمل")
+                RepeatGuard.Verdict.SKIP -> {
+                    steps.add("$i. $act ${if (idx >= 0) idx else ""} -> skipped (STUCK: same step repeated, choose a different action)")
+                    lastFailed = true
+                    screenChange.invalidate()
+                    delay(400)
+                    continue
+                }
+                RepeatGuard.Verdict.PROCEED -> {}
             }
 
             val node = nodes.getOrNull(idx)
@@ -1939,9 +1975,7 @@ APP HINTS (general knowledge, screens vary by version; always trust CURRENT SCRE
                 } catch (_: Exception) {}
             }
             lastFailed = !ok
-            prevSig = sig
-            prevSigValid = true
-            prevWasUiAction = ok && act in listOf("click", "long_click", "type", "tap_xy", "double_tap", "drag", "paste", "enter", "pinch_in", "pinch_out")
+            screenChange.record(sig, ok && act in ScreenChangeTracker.UI_ACTIONS)
             delay(if (act == "open_app") 1800 else 1100)
         }
         return AgentResult(false, "مخلصتش المهمة في الخطوات المسموحة")
@@ -1997,7 +2031,7 @@ APP HINTS (general knowledge, screens vary by version; always trust CURRENT SCRE
 
     /** answers a question about a phone screenshot */
     private fun visionAsk(question: String, img: String, lang: String, screenText: String = "", kind: String = "phone screenshot"): String {
-        val sys = langDirective() + "\nYou look at a $kind and answer the user's question about it accurately and concisely (1-3 short spoken sentences), focusing on the visual context, in the user's language. No markdown, no lists, no symbols."
+        val sys = "You look at a $kind and answer the user's question about it accurately and concisely (1-4 short spoken sentences), in the user's language. No markdown, no lists, no symbols."
         val errs = ArrayList<String>()
         val ask = "$question\n[$lang]" +
             (if (screenText.isNotBlank()) "\nSCREEN ELEMENTS (exact text read from the screen):\n${screenText.take(5000)}" else "")
@@ -2487,6 +2521,64 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
         }
     }
 
+    private fun cloudVoiceOn(): Boolean =
+        Keys.voiceEngine == "cloud" && Config.ttsProvider() != "system" && !(Keys.localOn && Keys.localOnly) && isOnline()
+
+    private suspend fun prewarm() {
+        if (cloudVoiceOn()) { prewarmCloud(); return }
+        for (ph in listOf("Yeah, Boss?", "Anything else?")) {
+            if (phraseCache.containsKey(ph)) continue
+            try {
+                val raw = synthBuiltin(ph) ?: continue
+                phraseCache[ph] = Pcm(VoiceFx.robotize(raw.samples, raw.rate, Keys.voiceFx), raw.rate, "builtin")
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    /** picks the best offline voice the phone has for this language (British English for the JARVIS accent) */
+    private fun selectBuiltinVoice(t: android.speech.tts.TextToSpeech, text: String) {
+        val arabic = text.any { it in '\u0600'..'\u06FF' }
+        val voices = try { t.voices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
+        val pick = VoicePick.choose(voices.map { VoiceInfo(it.name, it.locale.language, it.locale.country, it.quality, it.isNetworkConnectionRequired) }, arabic)
+        val chosen = pick?.let { p -> voices.firstOrNull { it.name == p.name } }
+        if (chosen != null) { t.voice = chosen; return }
+        t.language = if (arabic) Locale("ar") else Locale.UK
+        if (t.isLanguageAvailable(t.language) < android.speech.tts.TextToSpeech.LANG_AVAILABLE) t.language = if (arabic) Locale("ar") else Locale.US
+    }
+
+    /** the phone's own TTS rendered to audio (rate and pitch are applied once, at playback) */
+    private suspend fun synthBuiltin(text: String): Pcm? {
+        val t = tts ?: return null
+        if (!ttsReady) return null
+        val f = File(ctx.cacheDir, "tts_${System.currentTimeMillis()}.wav")
+        selectBuiltinVoice(t, text)
+        t.setSpeechRate(1f)
+        t.setPitch(1f)
+        val id = "j${System.nanoTime()}"
+        val done = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        t.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { if (utteranceId == id) done.complete(true) }
+            @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) { if (utteranceId == id) done.complete(false) }
+            override fun onError(utteranceId: String?, errorCode: Int) { if (utteranceId == id) done.complete(false) }
+        })
+        val started = t.synthesizeToFile(text, android.os.Bundle(), f, id) == android.speech.tts.TextToSpeech.SUCCESS
+        val ok = started && (kotlinx.coroutines.withTimeoutOrNull(15000) { done.await() } == true)
+        val pcm = if (ok) try { parseWav(f.readBytes()) } catch (_: Exception) { null } else null
+        f.delete()
+        return pcm
+    }
+
+    /** the built-in voice: the phone's TTS + the JARVIS timbre, played through the same path as every voice, so the HUD core gets real levels */
+    private suspend fun builtinSpeak(text: String, cache: Boolean) {
+        val raw = try { synthBuiltin(text) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        if (raw == null) { systemSpeak(text); return }
+        val out = Pcm(VoiceFx.robotize(raw.samples, raw.rate, Keys.voiceFx), raw.rate, "builtin")
+        if (cache) phraseCache[text] = out
+        playPcm(out)
+        delay(300)
+    }
+
     private fun postAlert(title: String, text: String) {
         try {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -2773,26 +2865,11 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
 
     // ------------------------------------------------------------ voice messages (WhatsApp)
     private suspend fun synthPcm(text: String): Pcm? {
-        if (Config.ttsProvider() != "system" && !(Keys.localOn && Keys.localOnly) && isOnline()) {
+        if (cloudVoiceOn()) {
             val p = try { withContext(Dispatchers.IO) { cloudTts(text) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (p != null) return p
         }
-        val t = tts ?: return null
-        if (!ttsReady) return null
-        val f = File(ctx.cacheDir, "tts_${System.currentTimeMillis()}.wav")
-        val d = CompletableDeferred<Boolean>()
-        val id = UUID.randomUUID().toString()
-        t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { d.complete(true) }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { d.complete(false) }
-        })
-        t.language = if (text.any { it in '\u0600'..'\u06FF' }) Locale("ar") else Locale.US
-        if (t.synthesizeToFile(text, null, f, id) != TextToSpeech.SUCCESS) return null
-        val ok = withTimeoutOrNull(20_000) { d.await() } ?: false
-        if (!ok || !f.exists()) return null
-        return try { parseWav(f.readBytes()) } catch (_: Exception) { null }
+        return synthBuiltin(text)
     }
 
     /** records the user's own voice (mode "me") or synthesizes the text (mode "jarvis"), then sends it as a WhatsApp audio message */
@@ -2936,7 +3013,59 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
     }
 
     /** instant, offline: a taught routine or place named in the sentence */
-    private suspend fun tryShortcut(text: String): Boolean {
+    /** taught routines first (your own rules win), then the fast path, then the model */
+    private suspend fun tryShortcut(text: String): Boolean = tryTaughtShortcut(text) || tryFastPath(text)
+
+    /** everyday commands run at once with no AI call: instant, free, no quota. Anything unclear (or an action that fails) falls through to the model. */
+    private suspend fun tryFastPath(text: String): Boolean {
+        if (!Keys.fastPath) return false
+        val cal = java.util.Calendar.getInstance()
+        val fast = FastPath.match(text, ClockSnapshot(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE),
+            cal.get(java.util.Calendar.DAY_OF_WEEK), cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.YEAR))) ?: return false
+        agentSummary = null
+        val err = if (fast.type == "answer") null else {
+            val j = JSONObject().put("type", fast.type)
+            fast.args.forEach { (k, v) -> j.put(k, v) }
+            runAction(j)
+        }
+        if (err != null) { agentSummary = null; return false }
+        val english = Config.sttLang().startsWith("en")
+        val said = agentSummary ?: (if (english) fast.replyEn else fast.replyAr)
+        agentSummary = null
+        Bus.log("FASTPATH: ${fast.type}")
+        Bus.say("j", said)
+        speak(said, false)
+        return true
+    }
+
+    private fun systemStatus(what: String): String {
+        val english = Config.sttLang().startsWith("en")
+        val parts = ArrayList<String>()
+        if (what == "battery" || what == "all") {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val st = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL
+            parts.add(if (english) "Battery $pct%" + (if (charging) ", charging" else "") else "البطارية $pct%" + (if (charging) " وبتشحن" else ""))
+        }
+        if (what == "ram" || what == "all") {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val free = mi.availMem / 1e9
+            val total = mi.totalMem / 1e9
+            parts.add(if (english) String.format(Locale.US, "Memory: %.1f of %.1f GB free", free, total) else String.format(Locale.US, "الرام: %.1f من %.1f جيجا فاضية", free, total))
+        }
+        if (what == "storage" || what == "all") {
+            val sf = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            val free = sf.availableBytes / 1e9
+            val total = sf.totalBytes / 1e9
+            parts.add(if (english) String.format(Locale.US, "Storage: %.0f of %.0f GB free", free, total) else String.format(Locale.US, "التخزين: %.0f من %.0f جيجا فاضية", free, total))
+        }
+        return parts.joinToString(if (english) ". " else "، ").ifEmpty { if (english) "I can't read that" else "مش عارف أقرأ ده" }
+    }
+
+    private suspend fun tryTaughtShortcut(text: String): Boolean {
         val arabic = text.any { it in '\u0600'..'\u06FF' }
         val okWord = if (arabic) "تمام" else "Done."
         val m = Brain.findMacroByText(text)
@@ -3140,28 +3269,7 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
         return null
     }
 
-    /** ring-modulator + short comb filter = metallic robot timbre, kept intelligible */
-    private fun robotize(p: Pcm, amount: Double): Pcm {
-        val x = p.samples
-        val sr = p.rate
-        val d = max(1, (sr * 0.011).toInt())
-        val ringMix = (0.30 * amount).toFloat()
-        val combGain = (0.40 * amount).toFloat()
-        val y = FloatArray(x.size)
-        val w = (2.0 * Math.PI * 95.0 / sr)
-        for (i in x.indices) {
-            val s = x[i] / 32768f
-            val ring = s * sin(w * i).toFloat()
-            var v = (1f - ringMix) * s + ringMix * ring
-            if (i >= d) v += combGain * y[i - d]
-            y[i] = v
-        }
-        var peak = 0.01f
-        for (v in y) peak = max(peak, abs(v))
-        val g = min(1.8f, 0.92f / peak)
-        val out = ShortArray(y.size) { (y[it] * g * 32767f).toInt().coerceIn(-32768, 32767).toShort() }
-        return Pcm(out, sr)
-    }
+    private fun robotize(p: Pcm, amount: Double): Pcm = Pcm(VoiceFx.robotize(p.samples, p.rate, amount), p.rate)
 
     private suspend fun playPcm(p: Pcm) = withContext(Dispatchers.IO) {
         val attrs = AudioAttributes.Builder()
@@ -3202,7 +3310,7 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
         }
     }
 
-    private fun prewarm() {
+    private suspend fun prewarmCloud() {
         if (Config.ttsProvider() == "system" || (Keys.localOn && Keys.localOnly) || !isOnline()) return
         for (t in listOf(Config.wakePhrase(), Config.followupPhrase(), Config.byePhrase())) {
             if (phraseCache.containsKey(t)) continue
@@ -3222,7 +3330,7 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
             val hit = phraseCache[clean]
             if (hit != null) { playPcm(hit); delay(250); return }
         }
-        if (Config.ttsProvider() != "system" && !(Keys.localOn && Keys.localOnly) && isOnline()) {
+        if (cloudVoiceOn()) {
             val pcm = try { withContext(Dispatchers.IO) { cloudTts(clean) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (pcm != null) {
                 val fx = if (pcm.provider == "fish") 0.0 else Config.robotFx()
@@ -3233,7 +3341,7 @@ ${if (rel.isNotEmpty()) "من الذاكرة: $rel" else ""}
                 return
             }
         }
-        systemSpeak(clean)
+        builtinSpeak(clean, cache)
     }
 
     private suspend fun systemSpeak(text: String) {
