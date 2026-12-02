@@ -21,9 +21,15 @@ class VoiceFxTest {
         assertTrue(VoiceFx.robotize(ShortArray(500), 22050, 0.5).all { it.toInt() == 0 })
     }
 
-    @Test fun quietSpeechIsBroughtUpToAClearLevel() {
+    @Test fun quietSpeechIsLiftedByAtMost1Point8Times() {
+        // the gain is capped at 1.8x so background noise is never blown up: 3000 -> about 5400
         val peak = VoiceFx.robotize(tone(amp = 3000), 24000, 0.0).maxOf { Math.abs(it.toInt()) }
-        assertTrue("peak $peak", peak > 8000)
+        assertTrue("peak $peak", peak in 5000..5800)
+    }
+
+    @Test fun loudSpeechIsNormalisedJustBelowFullScale() {
+        val peak = VoiceFx.robotize(tone(amp = 20000), 24000, 0.0).maxOf { Math.abs(it.toInt()) }
+        assertTrue("peak $peak", peak in 29800..30400)
     }
 
     @Test fun cleanAmountKeepsTheShapeAndRoboticAmountChangesIt() {
