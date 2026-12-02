@@ -1,0 +1,14 @@
+{
+  "name": "jarvis-hud-test",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Headless functional check of the JARVIS HUD",
+  "scripts": {
+    "test": "node verify_hud.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@sparticuz/chromium": "^158.0.0",
+    "puppeteer-core": "^25.19.0"
+  }
+}
